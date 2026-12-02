@@ -24,7 +24,7 @@ int phaseOffset = 0;
 
 
 // Values set for SIPO
-int outA = 0;
+int outA = 1;
 int outB = 0;
 int outC = 0;
 int outD = 0;
@@ -33,6 +33,9 @@ int outF = 0;
 int outG = 0;
 int outH = 0;
 
+//Pauses PisoShift print
+bool PisoPrint = false;
+int pisoCounter = 0; //Used to print the piso output less often for stability
 
 // Arrays for in/out
 int outQ[8] = {outA, outB, outC, outD, outE, outF, outG, outH};
@@ -41,7 +44,7 @@ int inQ[8];
 
 void setup() {
   Serial.begin(500000);    // Make sure it matches your BAUD in serial monitor
-  Serial.setTimeout(10); // Used to lower input delay when sending serial data, may need to be edited if sending large serial data
+  Serial.setTimeout(10); // Used to lower input delay when sending serial data
 
 
   // Arduino pin init
@@ -71,12 +74,18 @@ void setup() {
 
   Serial.print("Loaded phase offset: ");
   Serial.println(phaseOffset);
+
+  Serial.println("Please send '+' or '-' through the serial port until the Q0 LED lights up."); // Startup behavior
+  Serial.println("Send 'f' to continue.");
 }
 
 
 void loop() {
   // Main loop, calls PisoShift and SipoShift constantly
-  PisoShift();
+  if (PisoPrint){
+    PisoShift();
+  }
+
   SipoShift();
 }
 
@@ -107,6 +116,9 @@ void SipoShift() { // Encompasses shifting in the SIPO and sending bits based on
     if (Serial.available() > 0) {
       String input = Serial.readStringUntil('\n');
       input.trim();
+      if (input == "f" && !PisoPrint){
+        PisoPrint = true; //Starts printing the PISO inputs when user confirms calibrations
+      }
 
 
       //Runs phaseShift and flashByte
@@ -165,7 +177,7 @@ void clockPulse() {    // Pulses the clock, giving it a HIGH edge
 void PisoShift() { // Encompasses everything related to the 165
   // Save parallel inputs into the register
   digitalWrite(pLoadPin, LOW);
-  delayMicroseconds(9); // Barely overclockable
+  delayMicroseconds(5); // Barely overclockable
   digitalWrite(pLoadPin, HIGH);
 
 
@@ -174,19 +186,25 @@ void PisoShift() { // Encompasses everything related to the 165
   // Read all data coming from datapin - last bit
   byte inputByte = shiftIn(pDataPin, pClockPin, MSBFIRST);
 
-
+  if(pisoCounter == 13){
+    Serial.print("Inputs (A-H): ");
+  }
   // Map inQ to bitRead
-  Serial.print("Inputs (A-H): ");
+
   for (int i = 0; i < 7; i++) {
     inQ[i] = bitRead(inputByte, i + 1);
   }
 
 
   // Print the inputs for debugging purposes
-  for (int i = 0; i < 8; i++) {
+  if(pisoCounter == 13){
+
+    for (int i = 0; i < 8; i++) {
     Serial.print(inQ[i]);
+    pisoCounter = 0; //reset pisoCounter
   }
 
-
   Serial.print("\n");
+  }
+  pisoCounter++; //increases pisoCounter by 1
 }
